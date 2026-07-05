@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quickview — instant data exploration</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=DM+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}"
+    />
+  </head>
+  <body>
+    <nav class="nav">
+      <div class="nav-inner">
+        <div class="nav-logo">quick<span>view</span></div>
+        <div class="nav-file" id="navFile" hidden>
+          <span class="nav-file-icon">📄</span>
+          <span id="navFileName"></span>
+        </div>
+      </div>
+    </nav>
+
+    <main class="container">
+      <!-- ── UPLOAD ── -->
+      <section class="upload-section" id="uploadSection">
+        <div class="upload-copy">
+          <h1>View your data, instantly</h1>
+          <p>
+            Drop in a CSV, XLSX, or JSON file to explore, filter, query, and
+            chart it (no code, nothing saved).
+          </p>
+        </div>
+        <label class="dropzone" id="dropzone" for="fileInput">
+          <div class="dropzone-icon">⇧</div>
+          <div class="dropzone-title">Drag &amp; drop a file here</div>
+          <div class="dropzone-sub">or click to browse · CSV, XLSX, JSON</div>
+          <input type="file" id="fileInput" accept=".csv,.xlsx,.json" hidden />
+        </label>
+        <div class="upload-error" id="uploadError" hidden></div>
+        <div class="upload-loading" id="uploadLoading" hidden>
+          Reading file…
+        </div>
+      </section>
+
+      <!-- ── WORKSPACE (hidden until a file is loaded) ── -->
+      <div id="workspace" hidden>
+        <!-- Overview cards -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Overview</h2>
+            <button class="btn-ghost-sm" id="changeFileBtn">
+              Upload a different file
+            </button>
+          </div>
+          <div class="cards-grid" id="overviewCards"></div>
+        </section>
+
+        <!-- Preview + controls -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Data Preview</h2>
+            <span class="muted" id="matchedRows"></span>
+          </div>
+
+          <div class="controls-row">
+            <label class="control">
+              <span>Show</span>
+              <select id="viewMode">
+                <option value="head">Head</option>
+                <option value="tail">Tail</option>
+                <option value="sample">Random sample</option>
+              </select>
+            </label>
+            <label class="control">
+              <span>Rows</span>
+              <input
+                type="number"
+                id="viewRows"
+                value="10"
+                min="1"
+                max="1000"
+              />
+            </label>
+            <label class="control control-grow">
+              <span>Search</span>
+              <input
+                type="text"
+                id="searchInput"
+                placeholder="Search across all columns…"
+              />
+            </label>
+            <label class="control">
+              <span>Sort by</span>
+              <select id="sortCol">
+                <option value="">None</option>
+              </select>
+            </label>
+            <label class="control">
+              <span>Direction</span>
+              <select id="sortDir">
+                <option value="asc">Ascending</option>
+                <option value="desc">Descending</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="controls-row">
+            <div class="control control-grow">
+              <span>Visible columns</span>
+              <div class="column-checks" id="columnChecks"></div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="previewTable">
+              <thead>
+                <tr id="previewHead"></tr>
+              </thead>
+              <tbody id="previewBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Data operations -->
+        <section class="panel">
+          <div class="panel-header"><h2>Clean &amp; Transform</h2></div>
+
+          <div class="ops-grid">
+            <div class="op-card">
+              <h3>Filter rows</h3>
+              <div class="op-row">
+                <select id="filterColumn"></select>
+                <select id="filterOperator">
+                  <option value="equals">equals</option>
+                  <option value="not_equals">not equals</option>
+                  <option value="contains">contains</option>
+                  <option value="gt">&gt;</option>
+                  <option value="gte">&ge;</option>
+                  <option value="lt">&lt;</option>
+                  <option value="lte">&le;</option>
+                </select>
+                <input type="text" id="filterValue" placeholder="value" />
+                <button class="btn-primary-sm" id="applyFilterBtn">
+                  Apply
+                </button>
+              </div>
+            </div>
+
+            <div class="op-card">
+              <h3>Columns</h3>
+              <div class="op-row">
+                <select id="dropColumnSelect" multiple></select>
+                <button class="btn-primary-sm" id="dropColumnsBtn">
+                  Drop selected
+                </button>
+              </div>
+            </div>
+
+            <div class="op-card">
+              <h3>Missing values</h3>
+              <div class="op-row wrap">
+                <button class="btn-outline-sm" id="dropnaBtn">
+                  Drop rows with missing values
+                </button>
+                <button class="btn-outline-sm" id="fillMeanBtn">
+                  Fill with mean
+                </button>
+                <button class="btn-outline-sm" id="fillMedianBtn">
+                  Fill with median
+                </button>
+                <button class="btn-outline-sm" id="fillModeBtn">
+                  Fill with mode
+                </button>
+              </div>
+            </div>
+
+            <div class="op-card">
+              <h3>Duplicates &amp; reset</h3>
+              <div class="op-row wrap">
+                <button class="btn-outline-sm" id="dropDuplicatesBtn">
+                  Remove duplicate rows
+                </button>
+                <button class="btn-outline-sm danger" id="resetBtn">
+                  Reset to original
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="op-feedback" id="opFeedback" hidden></div>
+        </section>
+
+        <!-- Statistics -->
+        <section class="panel">
+          <div class="panel-header"><h2>Column Statistics</h2></div>
+          <div class="table-wrap">
+            <table id="describeTable">
+              <thead>
+                <tr id="describeHead"></tr>
+              </thead>
+              <tbody id="describeBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SQL Workspace -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>SQL Workspace</h2>
+            <select id="exampleQueries">
+              <option value="">Example queries…</option>
+              <option value="SELECT * FROM df LIMIT 10">Preview 10 rows</option>
+              <option value="SELECT COUNT(*) AS total_rows FROM df">
+                Count rows
+              </option>
+              <option value="SELECT * FROM df ORDER BY 1 DESC LIMIT 20">
+                Sort by first column
+              </option>
+            </select>
+          </div>
+          <textarea
+            id="sqlEditor"
+            rows="4"
+            placeholder="SELECT * FROM df LIMIT 10"
+          >
+SELECT * FROM df LIMIT 10</textarea
+          >
+          <div class="op-row">
+            <button class="btn-primary-sm" id="runSqlBtn">Run query</button>
+            <span class="muted" id="sqlRowCount"></span>
+          </div>
+          <div class="op-feedback" id="sqlError" hidden></div>
+          <div class="table-wrap">
+            <table id="sqlTable">
+              <thead>
+                <tr id="sqlHead"></tr>
+              </thead>
+              <tbody id="sqlBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Export -->
+        <section class="panel">
+          <div class="panel-header"><h2>Export</h2></div>
+          <div class="op-row">
+            <a class="btn-outline-sm" href="/export/csv" download
+              >Download CSV</a
+            >
+            <a class="btn-outline-sm" href="/export/xlsx" download
+              >Download Excel</a
+            >
+            <a class="btn-outline-sm" href="/export/json" download
+              >Download JSON</a
+            >
+          </div>
+        </section>
+
+        <!-- Visualization -->
+        <section class="panel">
+          <div class="panel-header"><h2>Visualization</h2></div>
+
+          <div class="controls-row">
+            <label class="control">
+              <span>Chart type</span>
+              <select id="chartType">
+                <option value="histogram">Histogram</option>
+                <option value="scatter">Scatter Plot</option>
+                <option value="line">Line Chart</option>
+                <option value="bar">Bar Chart</option>
+                <option value="barh">Horizontal Bar Chart</option>
+                <option value="pie">Pie Chart</option>
+                <option value="box">Box Plot</option>
+                <option value="heatmap">Correlation Heatmap</option>
+                <option value="count">Count Plot</option>
+              </select>
+            </label>
+            <label class="control">
+              <span>X axis</span>
+              <select id="chartX"></select>
+            </label>
+            <label class="control">
+              <span>Y axis</span>
+              <select id="chartY"></select>
+            </label>
+            <label class="control">
+              <span>Color grouping</span>
+              <select id="chartHue">
+                <option value="">None</option>
+              </select>
+            </label>
+            <button class="btn-primary-sm" id="generateChartBtn">
+              Generate
+            </button>
+            <button class="btn-outline-sm" id="clearChartBtn">Clear</button>
+          </div>
+
+          <div class="op-feedback" id="chartError" hidden></div>
+
+          <div class="chart-area" id="chartArea" hidden>
+            <img id="chartImage" alt="Generated chart" />
+            <div class="op-row">
+              <a
+                class="btn-outline-sm"
+                id="downloadPng"
+                href="/chart/download/png"
+                download
+                >Download PNG</a
+              >
+              <a
+                class="btn-outline-sm"
+                id="downloadPdf"
+                href="/chart/download/pdf"
+                download
+                >Download PDF</a
+              >
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+  </body>
+</html>
